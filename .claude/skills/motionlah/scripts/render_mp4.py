@@ -284,6 +284,14 @@ def semak_render(ffmpeg, out, nframes, fps, ada_audio):
     dur, masalah = nframes / fps, []
     v = _kemajuan(ffmpeg, out, '0:v:0')
     n = int(v['frame']) if v and v.get('frame', '').isdigit() else 0
+    if n == 0:   # sesetengah versi ffmpeg (cth. 6.1) tidak melaporkan frame= dalam mod -c copy; kira dengan ffprobe
+        fp = shutil.which('ffprobe') or os.path.join(os.path.dirname(ffmpeg), 'ffprobe')
+        try:
+            r = subprocess.run([fp, '-v', 'error', '-select_streams', 'v:0', '-count_packets', '-show_entries',
+                                'stream=nb_read_packets', '-of', 'csv=p=0', out], capture_output=True, text=True)
+            n = int(r.stdout.strip().split(',')[0]) if r.returncode == 0 else 0
+        except (OSError, ValueError):
+            n = 0
     if n != nframes:
         masalah.append(f'bingkai {n}, sepatutnya {nframes} ({koma(dur)} saat × {fps} fps)')
     if ada_audio:

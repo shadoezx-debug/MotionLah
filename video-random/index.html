@@ -106,9 +106,53 @@ function render(t){
 gsap.ticker.add(()=>{render(tl.time());});
 const seek=t=>{tl.pause();tl.time(t,false);render(t);};
 window.OPENER={tl,DURATION,seek,ready:false};
-window.AUDIO_PLAN={vo:[],sfx:[],music:null};
+window.AUDIO_PLAN={
+  vo:[ {at:.25, src:'assets/audio/vo1.mp3', vol:1},
+       {at:2.3, src:'assets/audio/vo2.mp3', vol:1},
+       {at:4.95,src:'assets/audio/vo3.mp3', vol:1} ],
+  sfx:[ {at:.5,  src:'assets/audio/sfx-thud.mp3',  vol:.45},
+        {at:1.0, src:'assets/audio/sfx-boing.mp3', vol:.4},
+        {at:2.05,src:'assets/audio/sfx-whoosh.mp3',vol:.5},
+        {at:4.15,src:'assets/audio/sfx-swell.mp3', vol:.5},
+        {at:6.3, src:'assets/audio/sfx-chime.mp3', vol:.4} ],
+  music:null };
 tl.eventCallback('onComplete',()=>tl.play(0));
 addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();tl.paused()?tl.play():tl.pause();}if(/^[rR]$/.test(e.key))tl.play(0);});
 if(Q.has('debug')){$('#ui').classList.add('on');const sc=$('#scrub');sc.oninput=()=>seek(sc.value/1000*DURATION);gsap.ticker.add(()=>{$('#clock').textContent=tl.time().toFixed(2)+'s';});}
-document.fonts.ready.then(()=>{OPENER.ready=true;render(0);if(!Q.has('clean'))tl.play(0);});
+/* SUARA MotionLah (daripada starter) */
+window.AUDIO_PLAN = window.AUDIO_PLAN || { vo: [], sfx: [], music: null };
+var MF = (function(){
+  var P = window.AUDIO_PLAN, T = window.OPENER.tl, on = false, last = 0, noop = function(){};
+  function mk(s, music){ var a = new Audio(s.src); a.preload = 'auto'; a.volume = s.vol == null ? (music ? .15 : 1) : s.vol;
+    return { at: s.at || 0, el: a, music: !!music }; }
+  var LONG = (P.vo || []).map(function(s){ return mk(s); }).concat(P.music ? [mk(P.music, true)] : []);
+  var SFX = (P.sfx || []).map(function(s){ return mk(s); });
+  var ALL = LONG.concat(SFX);
+  function unlock(){ on = true; }
+  addEventListener('pointerdown', unlock, { once: true }); addEventListener('keydown', unlock, { once: true });
+  gsap.ticker.add(function(){
+    var t = T.time(), playing = !T.paused();
+    if (!on) { last = t; return; }
+    for (var i = 0; i < LONG.length; i++){ var c = LONG[i], d = c.el.duration, rel = t - c.at;
+      var inside = rel >= 0 && (c.music || !d || !isFinite(d) || rel < d);
+      if (playing && inside){ var want = c.music && d && isFinite(d) ? rel % d : rel;
+        if (Math.abs(c.el.currentTime - want) > .25) c.el.currentTime = want;
+        if (c.el.paused) c.el.play().catch(noop); }
+      else if (!c.el.paused) c.el.pause(); }
+    if (playing){ if (t < last) last = -.001;                       // loop: mula lagi dari awal
+      if (t - last < .5) for (var j = 0; j < SFX.length; j++){ var s = SFX[j];
+        if (s.at > last && s.at <= t){ s.el.currentTime = 0; s.el.play().catch(noop); } } }
+    last = t;
+  });
+  return {
+    has: ALL.length > 0,
+    /* uji autoplay bersuara: resolve bila pelayar membenarkan, reject bila mesti menunggu klik/butang pertama */
+    probe: function(){ var a = ALL[0].el, v = a.volume; a.volume = 0;
+      return a.play().then(function(){ a.pause(); a.currentTime = 0; a.volume = v; on = true; }, function(e){ a.volume = v; throw e; }); }
+  };
+})();
+document.fonts.ready.then(()=>{window.OPENER.ready=true;if(Q.has('clean'))return;
+  if(!MF.has){tl.play(0);return;}                                     // ada suara: jangan pernah mula tanpa suara
+  MF.probe().then(()=>tl.play(0)).catch(()=>{tl.pause(0);const go=()=>{removeEventListener('pointerdown',go);removeEventListener('keydown',go);tl.play(0);};addEventListener('pointerdown',go);addEventListener('keydown',go);});});   // autoplay; ?clean=1 (export) tidak autoplay
+
 </script></body></html>
