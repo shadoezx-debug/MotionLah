@@ -26,7 +26,7 @@ await mkdir(OUT, { recursive: true });
 
 const browser = await puppeteer.launch({
   headless: 'new',
-  args: ['--enable-gpu', '--use-gl=angle', '--enable-webgl', '--ignore-gpu-blocklist'],
+  args: [...(process.getuid && process.getuid() === 0 ? ['--no-sandbox'] : []), '--enable-gpu', '--use-gl=angle', '--enable-webgl', '--ignore-gpu-blocklist'],
 });
 const page = await browser.newPage();
 await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: SCALE });
